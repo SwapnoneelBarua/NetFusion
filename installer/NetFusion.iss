@@ -1,9 +1,12 @@
 #define AppName "NetFusion"
 #ifndef AppVersion
-#define AppVersion "1.0.2"
+#define AppVersion "1.0.5"
 #endif
 #define AppPublisher "NetFusion"
 #define AppExeName "NetFusion.exe"
+#ifndef AppBuildDir
+#define AppBuildDir "..\dist\NetFusion"
+#endif
 
 [Setup]
 AppId={{F843E344-FA0F-4FAB-8EF2-5BDA8025B407}
@@ -16,8 +19,8 @@ UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\{#AppExeName}
 OutputDir=..\dist\installer
 OutputBaseFilename=NetFusion-Setup-x64
-ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -34,7 +37,12 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "..\dist\NetFusion\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#AppBuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+; Replace the entire bundled runtime on upgrades so DLLs removed from a newer
+; PyInstaller/Qt build cannot remain beside the current runtime and be loaded.
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\_internal"
 
 [Icons]
 Name: "{autoprograms}\NetFusion"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppExeName}"

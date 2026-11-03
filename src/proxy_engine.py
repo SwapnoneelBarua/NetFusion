@@ -43,7 +43,7 @@ class PathScheduler:
 
     def __init__(self, paths: list[AdapterPath]):
         if len(paths) < 2:
-            raise ValueError("Connect Ethernet and Wi-Fi before starting Boost.")
+            raise ValueError("Connect at least two usable network adapters before starting Boost.")
         self._paths = tuple(paths)
         self._index = 0
         self._host_paths: OrderedDict[str, AdapterPath] = OrderedDict()
@@ -63,6 +63,15 @@ class PathScheduler:
                 self._host_paths.move_to_end(key)
             start = self._paths.index(preferred)
         return self._paths[start:] + self._paths[:start]
+
+    def prefer(self, host: str, path: AdapterPath) -> None:
+        """Remember a successful fallback so later sessions stick to that link."""
+        key = host.rstrip(".").lower()
+        if path not in self._paths:
+            return
+        with self._lock:
+            self._host_paths[key] = path
+            self._host_paths.move_to_end(key)
 
 
 def _open_on_path(path: AdapterPath, host: str, port: int) -> socket.socket:
@@ -99,6 +108,7 @@ def _connect_any(owner: "LocalProxyEngine", host: str, port: int) -> tuple[socke
             upstream = _open_on_path(path, host, port)
             if not owner.track_socket(upstream):
                 raise OSError("Boost stopped while opening the connection.")
+            owner.scheduler.prefer(host, path)
             return upstream, path
         except OSError as exc:
             errors.append(str(exc))

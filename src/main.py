@@ -1,6 +1,7 @@
 """NetFusion monitor with an on-demand local per-connection proxy."""
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -90,15 +91,31 @@ def get_network_snapshot():
 
 def connection_kind(adapter):
     label = " ".join(str(adapter.get(k, "")) for k in ("Name", "InterfaceDescription")).lower()
-    if adapter.get("HardwareInterface") is False:
+    if any(word in label for word in (
+        "warp", "cloudflare", "tap-windows", "vpn", "wireguard", "openvpn",
+        "tailscale", "zerotier", "loopback", "virtualbox", "vmware", "hyper-v",
+        " vethernet", "docker", "wsl",
+    )) or re.search(r"(^|[\s_-])tun(?:[0-9]+)?([\s_-]|$)", label):
         return None
-    if any(word in label for word in ("warp", "cloudflare", "tap-windows", "tun", "vpn")):
-        return None
+    # Wi-Fi USB dongles and PCIe cards are real uplinks even if a driver reports
+    # them as non-hardware interfaces.
     if any(word in label for word in ("wi-fi", "wifi", "wireless", "802.11", "wlan")):
         return "Wi-Fi"
-    if any(word in label for word in ("ethernet", "gigabit", "fast ethernet", "gbe", "lan")):
+    if adapter.get("HardwareInterface") is False and not any(
+        word in label for word in (
+            "rndis", "remote ndi", "usb tether", "usb ethernet", "ethernet", "bluetooth",
+            "mobile broadband", "cellular", "wwan", "lte", "5g",
+        )
+    ):
+        return None
+    if any(word in label for word in (
+        "ethernet", "gigabit", "fast ethernet", "gbe", "lan", "remote ndi",
+        "rndis", "usb tether", "usb ethernet", "mobile broadband", "cellular", "wwan", "lte", "5g",
+    )):
         return "Ethernet"
-    return None
+    if any(word in label for word in ("bluetooth", "pan", "personal area network")):
+        return "Bluetooth"
+    return "Other" if adapter.get("HardwareInterface") is not False else None
 
 
 def set_login_start(enabled):
@@ -218,9 +235,9 @@ class MainWindow(QMainWindow):
         hv.addWidget(self.boost_hint); cv.addWidget(hero)
 
         metrics = QHBoxLayout(); metrics.setSpacing(10)
-        self.adapters_card = StatCard("Connections ready", "0 / 2", "Ethernet + Wi-Fi")
-        self.download_card = StatCard("Download", "—", "MB/s")
-        self.upload_card = StatCard("Upload", "—", "MB/s")
+        self.adapters_card = StatCard("Usable uplinks", "0 / 2", "Need at least two")
+        self.download_card = StatCard("System download", "—", "Detected uplink adapters · MB/s")
+        self.upload_card = StatCard("System upload", "—", "Detected uplink adapters · MB/s")
         for card in (self.adapters_card, self.download_card, self.upload_card):
             metrics.addWidget(card)
         cv.addLayout(metrics)
@@ -291,12 +308,11 @@ class MainWindow(QMainWindow):
             )
             return
         if not self._eligible:
-            missing = [name for name in ("Ethernet", "Wi-Fi") if name not in self._ready_kinds]
-            missing_text = " and ".join(missing)
             QMessageBox.information(
-                self, f"{missing_text} connection needed",
-                f"NetFusion needs an active IPv4 address and gateway on both Ethernet and Wi-Fi. "
-                f"It is currently missing: {missing_text}. Connect both links, refresh, then try again.",
+                self, "Another internet connection is needed",
+                "NetFusion needs at least two active adapters with an IPv4 address and default gateway. "
+                "Connect another independent internet link (Wi-Fi, Ethernet, USB/cellular tether, or "
+                "Bluetooth PAN), refresh, then try again.",
             )
             return
         if self.boost_active:
@@ -393,7 +409,7 @@ class MainWindow(QMainWindow):
             if self.system_proxy_managed:
                 self.engine_text.setText(
                     "Local HTTP/HTTPS and SOCKS5 proxies are active. Each destination host stays on one link; "
-                    "different hosts are distributed across Ethernet and Wi-Fi."
+                    f"different hosts are distributed across {len(self._boost_paths)} available uplinks."
                 )
             else:
                 self.engine_text.setText(
@@ -413,10 +429,9 @@ class MainWindow(QMainWindow):
             )
         else:
             self.start_btn.setText("Boost Connections")
-            missing = [name for name in ("Ethernet", "Wi-Fi") if name not in self._ready_kinds]
             self.boost_hint.setText(
-                "Both links have an IPv4 address and gateway."
-                if not missing else "Waiting for a working IPv4 path on: " + " + ".join(missing) + "."
+                f"{len(self._boost_paths)} adapters have an IPv4 address and default gateway."
+                if self._eligible else "Waiting for at least two usable IPv4 internet paths."
             )
         # Keep this clickable while links are missing so the user gets a clear
         # explanation instead of an apparently dead button.
@@ -452,15 +467,14 @@ class MainWindow(QMainWindow):
 
     def apply_snapshot(self, adapters, counter_rows):
         counters = {x.get("Name"): x for x in counter_rows if x.get("Name")}
-        physical = []
+        candidates = []
         for adapter in adapters:
             kind = connection_kind(adapter)
             if kind:
-                adapter["_kind"] = kind; physical.append(adapter)
-        online = {a["_kind"] for a in physical if a.get("Status") == "Up"}
-        self._online_kinds = online
+                adapter["_kind"] = kind; candidates.append(adapter)
+        self._online_kinds = {a["_kind"] for a in candidates if a.get("Status") == "Up"}
         self._boost_paths = []
-        for adapter in physical:
+        for adapter in candidates:
             if adapter.get("Status") != "Up":
                 continue
             address = str(adapter.get("IPv4Address", "") or "").strip()
@@ -477,14 +491,12 @@ class MainWindow(QMainWindow):
                     gateway,
                 ))
         self._ready_kinds = {path.name.split(" · ", 1)[0] for path in self._boost_paths}
-        self._eligible = {"Ethernet", "Wi-Fi"}.issubset(self._ready_kinds)
-        self.adapters_card.value.setText(f"{len(self._ready_kinds)} / 2")
+        self._eligible = len(self._boost_paths) >= 2
+        self.adapters_card.value.setText(f"{len(self._boost_paths)} / 2+")
         if self._eligible:
-            self.connection_summary.setText("Both connections are available")
-        elif "Ethernet" in online:
-            self.connection_summary.setText("Ethernet is connected")
-        elif "Wi-Fi" in online:
-            self.connection_summary.setText("Wi-Fi is connected")
+            self.connection_summary.setText(f"{len(self._boost_paths)} internet paths are available")
+        elif self._online_kinds:
+            self.connection_summary.setText("One internet path is available")
         else:
             self.connection_summary.setText("Waiting for a connection")
         warp_found = any(
@@ -509,7 +521,7 @@ class MainWindow(QMainWindow):
 
         now = time.monotonic(); elapsed = max(now - self._last_sample, 0.01)
         current = {}; rx_delta = tx_delta = 0
-        for adapter in physical:
+        for adapter in candidates:
             name = adapter.get("Name", ""); count = counters.get(name, {})
             rx = int(count.get("ReceivedBytes", 0) or 0); tx = int(count.get("SentBytes", 0) or 0)
             current[name] = (rx, tx)
@@ -527,14 +539,14 @@ class MainWindow(QMainWindow):
                 widget = item.widget()
                 if widget is not None:
                     widget.deleteLater()
-        for adapter in physical:
+        for adapter in candidates:
             self.adapter_layout.addWidget(AdapterCard(
                 adapter.get("_kind", "Network") + " · " + adapter.get("Name", "Adapter"),
                 adapter.get("InterfaceDescription", ""),
                 "●  " + str(adapter.get("Status", "Unknown")), str(adapter.get("LinkSpeed", "")),
             ))
-        if not physical:
-            label = QLabel("No physical Ethernet or Wi-Fi adapters found."); label.setObjectName("muted")
+        if not candidates:
+            label = QLabel("No supported network adapters found."); label.setObjectName("muted")
             self.adapter_layout.addWidget(label)
         if self.boost_active and self._warp_active:
             self.stop_boost(

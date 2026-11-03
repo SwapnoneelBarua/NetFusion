@@ -82,6 +82,33 @@ class AdapterStateTests(unittest.TestCase):
             "HardwareInterface": False,
         }))
 
+    def test_bluetooth_and_virtual_usb_tether_candidates_are_recognized(self):
+        bluetooth = {
+            "Name": "Bluetooth Network Connection",
+            "InterfaceDescription": "Bluetooth Device (Personal Area Network)",
+            "Status": "Up", "HardwareInterface": False,
+        }
+        usb = {
+            "Name": "USB Tether", "InterfaceDescription": "Remote NDIS",
+            "Status": "Up", "HardwareInterface": False,
+        }
+        self.assertEqual(connection_kind(bluetooth), "Bluetooth")
+        self.assertEqual(connection_kind(usb), "Ethernet")
+
+    def test_three_usable_uplinks_are_eligible_without_ethernet_wifi_pair(self):
+        adapters = self.sample_adapters()
+        adapters[0]["Name"] = "USB Tether"
+        adapters[0]["HardwareInterface"] = False
+        adapters.append({
+            "Name": "Bluetooth PAN", "InterfaceDescription": "Bluetooth Personal Area Network",
+            "Status": "Up", "LinkSpeed": "24 Mbps", "ifIndex": 22,
+            "HardwareInterface": False, "IPv4Address": "172.20.10.2", "IPv4Gateway": "172.20.10.1",
+        })
+        self.window.apply_snapshot(adapters, [])
+        self.assertTrue(self.window._eligible)
+        self.assertEqual(len(self.window._boost_paths), 3)
+        self.assertEqual(self.window.adapters_card.value.text(), "3 / 2+")
+
     def test_startup_remains_passive_and_detects_both_ready_paths(self):
         self.window.apply_snapshot(self.sample_adapters(), [])
 

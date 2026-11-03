@@ -58,9 +58,27 @@ class PathSchedulerTests(unittest.TestCase):
         self.assertEqual(scheduler.ordered_paths("another-site.example"), (second, first))
         self.assertEqual(scheduler.ordered_paths("speedtest.net"), (first, second))
 
+    def test_supports_more_than_two_paths(self):
+        paths = [
+            AdapterPath(f"Link {index}", index, f"192.0.2.{index}", "192.0.2.1")
+            for index in range(1, 4)
+        ]
+        scheduler = PathScheduler(paths)
+        self.assertEqual(scheduler.ordered_paths("one.example"), tuple(paths))
+        self.assertEqual(scheduler.ordered_paths("two.example"), tuple(paths[1:] + paths[:1]))
+        self.assertEqual(scheduler.ordered_paths("three.example"), tuple(paths[2:] + paths[:2]))
+
+    def test_successful_fallback_becomes_host_affinity(self):
+        first = AdapterPath("Ethernet", 18, "192.0.2.10", "192.0.2.1")
+        second = AdapterPath("Wi-Fi", 6, "198.51.100.10", "198.51.100.1")
+        scheduler = PathScheduler([first, second])
+        scheduler.ordered_paths("site.example")
+        scheduler.prefer("site.example", second)
+        self.assertEqual(scheduler.ordered_paths("site.example"), (second, first))
+
     def test_requires_two_paths(self):
         path = AdapterPath("Ethernet", 18, "192.0.2.10", "192.0.2.1")
-        with self.assertRaisesRegex(ValueError, "Connect Ethernet and Wi-Fi"):
+        with self.assertRaisesRegex(ValueError, "at least two usable"):
             PathScheduler([path])
 
 
