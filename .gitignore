@@ -14,6 +14,8 @@ __pycache__/
 /diag-dist/
 /diag-dist*/
 tools/version_info.generated.txt
+/runtime/
+.pytest_cache/
 
 # Local editor and OS files
 .vscode/

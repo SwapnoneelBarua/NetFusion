@@ -1,83 +1,78 @@
-# NetFusion 1.0.5
+# NetFusion 1.1.0
 
-NetFusion is a Windows 10/11 x64 tray app with passive adapter monitoring and an on-demand local per-connection proxy. It starts in passive mode and does not change routes, DNS, firewall rules, TCP tuning, proxy settings, or Cloudflare WARP until the user explicitly starts Boost. Boost uses the current user's proxy setting only when it can safely save and restore it.
+Windows 10/11 x64 tray app for **multi-interface concurrent-stream aggregation**, using Python/PySide6, Windows source/interface-bound proxies, and optional sing-box/Wintun TUN capture.
 
-## What changed in 1.0.5
+**One TCP connection or UDP/QUIC flow is not bonded.** Aggregate gains need simultaneous streams over independent uplinks. Two adapters sharing one upstream do not create bandwidth. A flow on a disconnected physical link cannot transparently migrate to another public IP.
 
-- Boost accepts two or more usable IPv4 uplinks instead of requiring one Ethernet and one Wi-Fi adapter.
-- Recognizes Wi-Fi, Ethernet, USB/RNDIS tethering, cellular/mobile broadband, Bluetooth PAN, and other physical adapters. A path must be up and have an IPv4 address and default gateway. Known WARP, VPN, tunnel, loopback, and common VM adapters are excluded.
-- Shows the number of usable uplinks and labels throughput as system-wide adapter traffic, not traffic relayed by NetFusion.
-- The proxy scheduler distributes separate destination hosts among all available paths. It keeps host affinity and tries another path if the selected one cannot connect.
-- On upgrades, the installer replaces the bundled `_internal` runtime directory so obsolete DLLs from an older PyInstaller/Qt build cannot remain beside the new runtime.
+## Features
 
-Adapter labels and driver behavior vary. USB tethering, Bluetooth PAN, mobile broadband, Wi-Fi dongles, and PCIe cards are supported only when Windows exposes them as separate active adapters with a usable IPv4 address and default gateway. Multiple adapters do not necessarily mean independent internet connections; a phone sharing one upstream over USB and Wi-Fi may be the same underlying link. A Wi-Fi adapter generally cannot use two Wi-Fi networks simultaneously unless its driver supports that mode.
+- Physical and virtual adapter discovery: Ethernet, Wi-Fi, USB/RNDIS, Bluetooth PAN and Windows-exposed VPNs, with IPv4/IPv6 sources, gateways, speeds and metrics. NetFusion's own TUN is not an egress candidate.
+- Smooth weighted round-robin or least-loaded scheduling; optional host affinity for IP-sensitive origins. Default path weights are equal. Pool/health updates preserve unaffected established flows.
+- IPv4 `IP_UNICAST_IF` and IPv6 `IPV6_UNICAST_IF`, plus explicit source binding. IPv6 literals work in HTTP forwarding, CONNECT and SOCKS5.
+- HTTP/HTTPS CONNECT **127.0.0.1:10801**; SOCKS5 TCP/UDP **127.0.0.1:10800**. UDP destination flows stay pinned; SOCKS fragments are rejected. HTTP proxying does not carry arbitrary UDP.
+- Gateway ICMP latency/no-reply loss and independent TCP health hysteresis per IP family. Missing ping replies may mean filtering/local errors, not Internet loss.
+- DPAPI-encrypted proxy ownership journal and separate same-user parent-death guardian. Existing active proxy/PAC/autodetect is preserved; manual application proxy configuration remains available.
+- Optional pinned **sing-box 1.12.12 / Wintun 0.14.1** TUN bridge with checked config, network collision checks, readiness/read-back, ownership lease and kill-on-close Job Objects. No silent elevation.
+- Strict CIDR/executable-name bypass, including private/loopback/link-local/IPv6 ULA defaults. Proxy ownership matching is best effort. TUN bypass re-dials through a captured physical primary **after capture**, not an OS capture exemption.
+- English dashboard/tray Start, Stop, mode switch and Exit. Closing to tray keeps routing active. Sign-in registration is opt-in and launches passively.
+- Separate OS adapter totals/rates and forwarded-proxy counters/rates. Virtual counters may overlap physical traffic; direct TUN bypass is not aggregation-proxy payload.
 
-## Behavior and limitations
+## Use
 
-- Startup and Windows sign-in always begin in passive mode. The user must click **Boost Connections**. Stop Boost, disconnecting a selected adapter, or activating WARP stops Boost and attempts to restore the previous user proxy settings.
-- Boost runs local HTTP/HTTPS proxy `127.0.0.1:10801` and SOCKS5 proxy `127.0.0.1:10800`. New IPv4 TCP connections are pinned to one adapter. Different destination hosts can use different links; one TCP connection or one single-stream download is never split across links.
-- This is not full system-wide bonding or a virtual network adapter. Applications must honor the Windows proxy or be configured to use the local proxy. A single download benefits only if it opens multiple proxy-aware connections to different hosts. True single-download bonding generally needs a remote aggregation server and a client/server tunnel designed for it.
-- IPv6 proxy destinations are not supported. Active WARP coexistence is intentionally blocked pending validation. Chrome, Steam, and speed-test behavior can vary by browser/site and should be verified on the target PC. Host affinity can still fail if the proxy's selected ISP path changes or an origin rejects the connection.
-- The local proxy has a 64-client cap and bounded relay buffers. At full load, buffers can use up to roughly 128 MiB, before socket and runtime overhead. The monitor polls at 8 seconds while visible and 30 seconds while hidden/passive.
+Open NetFusion, connect independent uplinks, select System Proxy or TUN and an algorithm, then **Start Routing**. One usable path can route but cannot aggregate. Mode/policy changes require Stop. Use Stop or tray Exit for cleanup; a cleanup failure remains visible rather than being reported as successful.
 
-## Smart App Control and signing
+Opening the app activates no proxy listener, takeover or TUN. Discovery and outbound health probes run in the background. TUN requires explicit **Run as administrator**, a usable captured physical primary and the verified runtime. Virtual/VPN/WARP coexistence remains unqualified. Proxy-ignoring applications require manual configuration or TUN; unavailable process ownership prevents guaranteed proxy executable bypass.
 
-The installer produced by a normal local build is **unsigned**. A self-signed certificate installed in your own Windows trust store can help only on devices where that certificate has also been installed and trusted; it does not establish public trust for people downloading from GitHub. Never ask users to disable Smart App Control to run NetFusion.
+## Source setup and tests
 
-For public distribution, sign the app binaries and installer with a code-signing identity chained to a CA in Microsoft's Trusted Root Program (or distribute through the Microsoft Store and use its signing flow). Microsoft reputation may take time to build, so even a valid signature does not guarantee that every warning disappears immediately. This repo does not include a signing key or certificate. See Microsoft's [Smart App Control overview](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview), [code-signing guidance](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control), and [signing options](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options).
-
-For individual developers outside the US and Canada, Microsoft's current Artifact Signing guidance points to an OV code-signing certificate from a trusted CA. Expect identity checks and hardware-backed key storage, and confirm the current price and India eligibility with the CA before purchasing. For direct GitHub `.exe` distribution, this is the selected signing route. The Microsoft Store's free signing applies to Store-submitted MSIX packages; it does not sign an `.exe` installer for GitHub.
-
-Inno Setup 6's compiler states non-commercial use only; obtain an appropriate license before commercial distribution.
-
-## Run from source
-
-In PowerShell, from the project folder:
+From this directory in PowerShell:
 
 ```powershell
-py -3.14 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python .\src\main.py
+uv venv .venv --python 3.14.8
+uv pip install --python .venv\Scripts\python.exe -r requirements.txt -r requirements-build.txt -r requirements-dev.txt
+.\.venv\Scripts\python.exe .\tools\fetch_runtime.py
+.\.venv\Scripts\python.exe .\src\main.py
 ```
 
-To start hidden in the tray:
+Acquisition verifies archive/binary hashes, official Wintun Authenticode and Go dependency source checksums. It does not load a driver or change routing. Keep the generated `runtime` directory for building. `--tray` starts hidden where a tray exists.
 
-```powershell
-python .\src\main.py --tray
-```
-
-The first run enables launch at sign-in by default. Turn it off in the dashboard if preferred. Closing the dashboard minimizes it to the tray; use **Exit NetFusion** from the tray menu to quit.
-
-## Build the Windows x64 installer
-
-Install 64-bit Python 3.14 and Inno Setup 6, then run:
-
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\build_windows.ps1
-```
-
-The installer is written to `dist\installer\NetFusion-Setup-x64.exe`. It bundles Python and Qt, so recipients do not need Python installed. The default build is unsigned and may be blocked by Smart App Control on some Windows devices; see the signing section before public release.
-
-If the standard Python 3.14 build environment is unavailable but you already have a working environment with PySide6 and PyInstaller, you can build without changing its packages and keep output separate:
-
-```powershell
-.\build_windows.ps1 -PythonExecutable .\.venv\Scripts\python.exe `
-  -UseExistingEnvironment -OutputDirectory dist-v1.0.5
-```
-
-This uses the versions already installed in that environment. For v1.0.5, the tested alternate build used Python 3.15 and PySide6 6.12.0. The normal pinned Python 3.14 build remains the reproducible default.
-
-To sign, install the certificate and its private key in `CurrentUser\My`, install the Windows SDK's SignTool, then set `NETFUSION_SIGN_CERT_THUMBPRINT` to the certificate thumbprint before running the build. The build script signs and verifies the bundled EXE/DLL/PYD files and installer. Do not commit or share private signing keys or PINs.
-
-## Verification
-
-Run automated tests with:
+Use **pytest**, not unittest discovery alone (which misses pytest-based UDP/monitor/ICMP/TUN/packaging tests):
 
 ```powershell
 $env:QT_QPA_PLATFORM = 'offscreen'
-python -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m pytest -p no:cacheprovider tests -q -W error
 ```
 
-Version is stored in `VERSION`. Boost can be verified by confirming its active badge, local proxy listeners, and that applications using the proxy load sites. The dashboard download/upload rates are OS adapter totals, not NetFusion relay counters. Always compare a single link against Boost with the same service; results depend on the app's connection pattern and destination.
+Two acquisition integration tests need `NETFUSION_RUNTIME_CACHE` pointing to the official archive cache. A side-effect-free passive Windows Qt render:
+
+```powershell
+$env:QT_QPA_PLATFORM = 'windows'
+.\.venv\Scripts\python.exe .\src\main.py --smoke-test --smoke-output .\smoke.json --smoke-screenshot .\smoke.png
+```
+
+**Opt-in live qualification temporarily changes current-user proxy settings**, runs HTTPS requests, checks normal/forced-parent-death restoration and exact registry/listener cleanup. It preserves existing active proxies and does not activate TUN:
+
+```powershell
+.\.venv\Scripts\python.exe .\tools\qualify_windows.py --manage-system-proxy --output C:\path\to\new-evidence-directory
+```
+
+Loopback/source-binding tests do not prove two independent WANs or throughput gains. Elevated TUN, multi-WAN churn, sustained throughput and clean Windows installation remain separate acceptance checks; see `ROADMAP.md`.
+
+## Build and distribution
+
+Install Inno Setup, then ` .\build_windows.ps1 ` uses pinned CPython 3.14.8 x64. An existing environment with exact package pins can be reused without package changes:
+
+```powershell
+.\build_windows.ps1 -UseExistingEnvironment -PythonExecutable .\.venv\Scripts\python.exe -OutputDirectory dist-v1.1.0
+```
+
+The output directory must be empty. Products:
+
+- `NetFusion\NetFusion.exe` with the complete `_internal` directory.
+- `NetFusion-1.1.0-x64.exe`, standalone portable EXE.
+- `NetFusion-1.1.0-Setup-x64.exe`, English per-user installer.
+- `NetFusion-1.1.0-source.zip`, corresponding sources and SHA-256 checksums.
+
+Publish the source companion beside both downloadable EXEs. Notices/licenses stay inside binary bundles; large vendor sources are separate. HypoMux was an **AGPL architecture reference**, not incorporated source. sing-box is GPL-3.0-or-later; Wintun's official prebuilt DLL has separate redistribution terms. Hash/source verification is not a legal opinion; review `runtime/SOURCE_COMPLIANCE.md` before publication.
+
+Builds are **unsigned** unless a real identity/SignTool is configured through `NETFUSION_SIGN_CERT_THUMBPRINT`. Only NetFusion entry points/installer are signed; pinned upstream binaries are immutable. Wintun's vendor signature does not confer trust on NetFusion. Do not disable Smart App Control, install test roots or lower security. A public signature alone does not guarantee reputation. Ensure Inno Setup licensing fits the intended distribution.

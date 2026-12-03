@@ -1,1 +1,4 @@
+# Reproducible Windows x64 runtime: CPython 3.14.8.
 PySide6-Essentials==6.9.3
+shiboken6==6.9.3
+psutil==7.2.2

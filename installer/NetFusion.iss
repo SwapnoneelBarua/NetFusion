@@ -1,11 +1,11 @@
 #define AppName "NetFusion"
 #ifndef AppVersion
-#define AppVersion "1.0.5"
+#define AppVersion "1.1.0"
 #endif
 #define AppPublisher "NetFusion"
 #define AppExeName "NetFusion.exe"
 #ifndef AppBuildDir
-#define AppBuildDir "..\dist\NetFusion"
+#define AppBuildDir "..\dist-v1.1.0\NetFusion"
 #endif
 
 [Setup]
@@ -17,14 +17,15 @@ DefaultDirName={localappdata}\Programs\NetFusion
 DefaultGroupName={#AppName}
 UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\{#AppExeName}
-OutputDir=..\dist\installer
-OutputBaseFilename=NetFusion-Setup-x64
+OutputDir=..\dist-v1.1.0
+OutputBaseFilename=NetFusion-{#AppVersion}-Setup-x64
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+ShowLanguageDialog=no
 SetupIconFile=..\icon\netfusion.ico
 VersionInfoVersion={#AppVersion}.0
 CloseApplications=yes

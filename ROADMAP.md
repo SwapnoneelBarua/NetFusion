@@ -1,41 +1,36 @@
-# NetFusion 1.0.5 release status
+# NetFusion 1.1.0 qualification status
 
-## Implemented in source
+## Implemented
 
-- Passive start remains unchanged; Boost is still a user action and only starts with at least two eligible adapter paths.
-- Adapter eligibility is no longer limited to an Ethernet + Wi-Fi pair. The detector recognizes Wi-Fi, Ethernet, RNDIS/USB and cellular tethering, Bluetooth PAN, and other physical network adapters, and requires the adapter to be up with IPv4 address, gateway, and interface index.
-- Common WARP, VPN, tunnel, loopback, and VM adapter names are excluded. WARP becoming active during Boost still triggers a safe stop/recovery attempt.
-- Failed preferred-path connections now update that host's affinity to the path that succeeded, reducing repeated attempts on the failed link.
-- Throughput cards now say they report detected uplink adapter totals; they are not a proxy-relay traffic meter.
-- The installer build can sign bundled EXE/DLL/PYD files and the final installer when `NETFUSION_SIGN_CERT_THUMBPRINT` points to a certificate with a private key in `CurrentUser\My`. Unsigned builds are identified as such.
-- Version and installer metadata are set to `1.0.5`.
+- Dual-stack, physical/virtual adapter discovery and source/interface-bound TCP health plus native gateway ICMP latency/loss.
+- Dynamic weighted round-robin / least-loaded TCP and sticky UDP-flow scheduling; optional host affinity; healthy established flows survive pool updates.
+- HTTP forwarding/CONNECT, SOCKS5 CONNECT/UDP ASSOCIATE, strict CIDR and best-effort proxy executable bypass.
+- Dedicated DPAPI proxy journals and parent-handle crash guardian, including headless frozen entrypoint and next-launch recovery.
+- Explicit sing-box/Wintun TUN lifecycle, source-bound primary bypass, verified startup/readiness and owned-child shutdown containment.
+- English tray/dashboard controls, persisted policies, separate adapter/proxy telemetry, opt-in passive sign-in startup.
+- Pinned v1.1.0 onedir/portable/English-installer build and hash-verified vendor source companion.
 
-## Validation status
+## Verified during development
 
-- Python source compilation succeeded.
-- PowerShell build-script syntax parsing succeeded.
-- All 9 proxy scheduler/protocol integration tests passed under the installed Python 3.15 runtime.
-- All 21 automated tests passed under the existing project `.venv` (Python 3.15), including Qt adapter-state and mocked proxy-recovery tests.
-- A separate PyInstaller onedir bundle was built in `dist-test105` using Python 3.15/PySide6 6.12 with an isolated DLL search path. Its executable passed a launch smoke check and exited through the existing-instance guard; the already installed NetFusion process was left untouched.
-- The v1.0.5 x64 Setup installer was compiled successfully to `dist-v1.0.5\installer\NetFusion-Setup-x64.exe` using the existing Python 3.15/PySide6 6.12 environment and Inno Setup 6.7.3. It is version 1.0.5.0, unsigned, and has SHA-256 `85DB0E9165DD31C4418BCCEF0539B8C80E09EB35BB0452473ECEDDB0D4F082DB`.
-- The first upgrade from 1.0.2 exposed a real QtCore startup failure: old PyInstaller API-set shim DLLs remained in the install's `_internal` folder. The Inno script now removes that runtime folder before copying the new one. Reinstalled v1.0.5 then launched normally, and the installed folder has zero leftover `api-ms-win-*.dll` shims.
-- The final Setup installer is `dist-v1.0.5\installer\NetFusion-Setup-x64.exe`, version 1.0.5.0, unsigned, SHA-256 `F298A8F369EB8A48F6AF3C62EBAD1DA860FA273474D91AF8D7974B60FDF92830`.
-- On the live PC with Wi-Fi and Remote NDIS USB tether up, Boost started, the HTTP and SOCKS5 listeners appeared, and system proxy changed to `127.0.0.1:10801`. HTTPS requests through the proxy returned HTTP 200 for example.com, Speedtest, and Microsoft, and Google returned 204. The proxy reported successful sessions on both Wi-Fi and Remote NDIS adapters.
-- Stop Boost returned the UI to passive mode, cleared the Windows proxy setting, closed both local listeners, and left both default routes intact. A post-stop direct browser visit was not tested.
-- A basic `https://example.com/` page loaded successfully in Chrome while passive. While Boost was active, the same basic page loaded in both Chrome and Brave. This confirms basic navigation only; the Speedtest/Google speed-test checks remain incomplete because the computer-use tool blocked the Speedtest URL. Steam and WARP behavior remain untested. This was not a clean-machine test.
-- No public signing certificate or private key is installed. The installer is unsigned; Smart App Control may block it on other PCs. This release is intended for personal/friends use and must be clearly labeled unsigned.
-- `build_windows.ps1` now supports a separate output folder and an opt-in existing Python environment. Its default remains the pinned Python 3.14 build. It can sign bundled EXE/DLL/PYD files and the installer when a suitable certificate thumbprint and SignTool are available.
-- Chrome and Brave Speedtest behavior, post-Stop browsing, Steam, live WARP coexistence, and more multi-adapter real-network combinations still need a target-PC manual run. The safe example-page checks confirm basic navigation in both browsers during Boost but do not diagnose the reported speed-test failures. Automated local proxy tests do not establish these results.
+- Original v1.0.5 baseline: 21 passing unittest tests.
+- Real IPv4/IPv6 loopback HTTP/CONNECT/SOCKS TCP/UDP tests, destination pinning and source-IP read-back, malformed-packet rejection, bounded DNS/shutdown tests.
+- Real Windows process ownership, DPAPI serialization, registry-double rollback/ownership tests and actual parent-death guardian subprocess tests.
+- Real sing-box configuration checks and native Windows Job Object containment/graceful signalling of harmless non-TUN children.
+- Read-only live discovery found 17 adapters and one physical dual-stack Wi-Fi uplink. Native gateway ICMP and source-bound TCP probes succeeded for both families.
+- Live HTTPS proxy requests to example.com returned HTTP 200 with normal TLS verification. Both normal shutdown and forced parent termination restored the exact three initial WinINet registry values, removed the dedicated lease and closed both local listeners.
+- Actual Windows Qt passive render succeeded with isolated settings and no proxy/TUN/startup activation.
+- Official Wintun Authenticode is valid; acquired runtime/source files and 93 linked Go dependency archives were hash verified.
 
-## Remaining release validation
+Final artifact hashes and final test/build output belong in the release verification report; these development checks do not establish the outstanding qualifications below.
 
-- Run the full Qt state suite and build on a Windows 10/11 x64 machine where the approved Python build environment can run.
-- Connect at least two genuinely independent uplinks, then try different adapter combinations including RNDIS and Bluetooth PAN where available.
-- Verify start/stop, adapter loss, proxy recovery, sign-in startup, and uninstall/upgrade on a clean Windows account or VM.
-- Repeat Chrome and Brave Speedtest/browser checks under single-link, Boost, and post-Stop conditions. Check Steam separately; apps that ignore the system proxy will not use the engine.
-- Measure CPU and memory for an extended passive tray session and concurrent proxy transfers.
-- Obtain a publicly trusted OV code-signing identity, sign all bundled code and the installer, and validate Smart App Control on a clean Windows device before publishing an installer as trusted.
+## Still required before claiming full hardware qualification
 
-## Product limits
+- **Two independent live WANs:** simultaneous upload/download benchmarks, compare each link alone against aggregation, USB/RNDIS and other adapter combinations, unplug/replug and IP-renumbering with healthy-stream continuity.
+- **Elevated live TUN:** actual Wintun creation, capture TCP/UDP/IPv6, DNS, executable/subnet bypass, parent crash and exact owned-route/adapter cleanup. Config and benign-child tests are not this result. No elevated live TUN test was performed in the development session.
+- Windows 10 and Windows 11 clean-account/VM install, upgrade, uninstall and passive sign-in tests. A successful build or launch is not an installation test.
+- Browser/Steam/QUIC/multi-stream application compatibility, origins sensitive to changing public IPs, VPN/WARP coexistence, sustained CPU/memory and high-concurrency throughput.
+- Public signing/reputation and licensing review for redistribution. Unsigned personal test artifacts must not be described as publicly trusted; never disable security controls to run them.
 
-NetFusion distributes separate TCP connections among uplinks; it does not split one TCP connection or one single-stream download. True single-flow bonding generally needs a remote aggregation server and a compatible client tunnel. An adapter is a candidate only when Windows exposes it as a separate usable IPv4 route; two adapters can still share the same upstream internet connection.
+## Scope limits
+
+No remote bonding endpoint, transparent single-flow packet aggregation or migration of TCP sessions from a physically failed WAN is implemented. TUN changes capture coverage, not this limitation. Direct primary bypass remains tied to the pre-captured primary; restart TUN after primary addressing changes. IPv4-only/IPv6-only family availability and DNS egress must be exercised on the intended WAN combination. Gateway ICMP filtering is not proof that a WAN is dead; TCP health decides new-flow eligibility.
